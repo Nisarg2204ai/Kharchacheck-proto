@@ -1,0 +1,298 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(uid) {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDate(d) {
+      return d is string
+        && d.size() == 10
+        && d.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidMonth(m) {
+      return m is string
+        && m.size() == 7
+        && m.matches('^\\d{4}-\\d{2}$');
+    }
+
+    function isPositivePaise(v) {
+      return v is int && v > 0 && v <= 99999999999;
+    }
+
+    function isNonNegativePaise(v) {
+      return v is int && v >= 0 && v <= 99999999999;
+    }
+
+    function isValidOptionalEmail(e) {
+      return e == null || (
+        e is string
+        && e.size() >= 3
+        && e.size() <= 120
+        && e.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+      );
+    }
+
+    function isValidExpenseCategory(c) {
+      return c in ['Food', 'Travel', 'Rent', 'Shopping', 'Bills', 'Other'];
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidTransaction(data, uid) {
+      return data.keys().hasAll([
+          'ownerId', 'date', 'type', 'category', 'amountPaise',
+          'note', 'isRecurring', 'subscriptionId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'date', 'type', 'category', 'amountPaise',
+          'note', 'isRecurring', 'subscriptionId', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == uid
+        && isValidDate(data.date)
+        && data.type in ['expense', 'income']
+        && (
+          (data.type == 'income' && data.category == 'Income') ||
+          (data.type == 'expense' && isValidExpenseCategory(data.category))
+        )
+        && isPositivePaise(data.amountPaise)
+        && data.note is string && data.note.size() <= 280
+        && data.isRecurring is bool
+        && (data.subscriptionId == null || isValidId(data.subscriptionId))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRecurring(data, uid) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'amountPaise', 'cycle', 'category',
+          'nextRenewalDate', 'anchorDay', 'status', 'kind', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'amountPaise', 'cycle', 'category',
+          'nextRenewalDate', 'anchorDay', 'status', 'kind', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && isPositivePaise(data.amountPaise)
+        && data.cycle in ['Monthly', 'Yearly']
+        && isValidExpenseCategory(data.category)
+        && isValidDate(data.nextRenewalDate)
+        && data.anchorDay is int && data.anchorDay >= 1 && data.anchorDay <= 31
+        && data.status in ['Active', 'Paused']
+        && data.kind in ['Subscription', 'Bill']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBudget(data, uid, monthKey) {
+      return data.keys().hasAll([
+          'ownerId', 'monthKey', 'overallBudgetPaise', 'categoryBudgetsPaise', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'monthKey', 'overallBudgetPaise', 'categoryBudgetsPaise', 'updatedAt'
+        ])
+        && data.ownerId == uid
+        && isValidMonth(data.monthKey)
+        && data.monthKey == monthKey
+        && (data.overallBudgetPaise == null || isPositivePaise(data.overallBudgetPaise))
+        && data.categoryBudgetsPaise is map
+        && data.categoryBudgetsPaise.keys().hasOnly([
+          'Food', 'Travel', 'Rent', 'Shopping', 'Bills', 'Other'
+        ])
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSettings(data, uid) {
+      return data.keys().hasAll([
+          'ownerId', 'dateOverride', 'reminderDaysBefore', 'defaultExpenseCategory', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'dateOverride', 'reminderDaysBefore', 'defaultExpenseCategory', 'updatedAt'
+        ])
+        && data.ownerId == uid
+        && (data.dateOverride == null || isValidDate(data.dateOverride))
+        && data.reminderDaysBefore is int
+        && data.reminderDaysBefore >= 0
+        && data.reminderDaysBefore <= 30
+        && (data.defaultExpenseCategory == null || isValidExpenseCategory(data.defaultExpenseCategory))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProfile(data, uid) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'email', 'occupation',
+          'monthlyIncomeEstimatePaise', 'savingsGoalPaise', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'email', 'occupation',
+          'monthlyIncomeEstimatePaise', 'savingsGoalPaise', 'updatedAt'
+        ])
+        && data.ownerId == uid
+        && data.name is string && data.name.size() <= 80
+        && isValidOptionalEmail(data.email)
+        && data.occupation is string && data.occupation.size() <= 80
+        && (data.monthlyIncomeEstimatePaise == null || isNonNegativePaise(data.monthlyIncomeEstimatePaise))
+        && (data.savingsGoalPaise == null || isNonNegativePaise(data.savingsGoalPaise))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedItem(data, uid) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'details', 'date', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'details', 'date', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.details is string && data.details.size() <= 500
+        && (data.date == null || isValidDate(data.date))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Per-User Private Collections ---
+    match /users/{uid} {
+      allow read, write: if false;
+
+      match /transactions/{txId} {
+        allow get: if isVerifiedOwner(uid) && isValidId(txId);
+        allow list: if isVerifiedOwner(uid) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(uid)
+          && isValidId(txId)
+          && isValidTransaction(incoming(), uid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(uid)
+          && isValidId(txId)
+          && isValidTransaction(incoming(), uid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'type', 'category', 'amountPaise', 'note',
+            'isRecurring', 'subscriptionId', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(uid) && isValidId(txId);
+      }
+
+      match /recurring/{recId} {
+        allow get: if isVerifiedOwner(uid) && isValidId(recId);
+        allow list: if isVerifiedOwner(uid) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(uid)
+          && isValidId(recId)
+          && isValidRecurring(incoming(), uid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(uid)
+          && isValidId(recId)
+          && isValidRecurring(incoming(), uid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'amountPaise', 'cycle', 'category',
+            'nextRenewalDate', 'anchorDay', 'status', 'kind', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(uid) && isValidId(recId);
+      }
+
+      match /budgets/{monthKey} {
+        allow get: if isVerifiedOwner(uid) && isValidMonth(monthKey);
+        allow list: if isVerifiedOwner(uid) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(uid)
+          && isValidMonth(monthKey)
+          && isValidBudget(incoming(), uid, monthKey)
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(uid)
+          && isValidMonth(monthKey)
+          && isValidBudget(incoming(), uid, monthKey)
+          && incoming().ownerId == existing().ownerId
+          && incoming().monthKey == existing().monthKey
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'overallBudgetPaise', 'categoryBudgetsPaise', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(uid) && isValidMonth(monthKey);
+      }
+
+      match /settings/preferences {
+        allow get: if isVerifiedOwner(uid);
+        allow create: if isVerifiedOwner(uid)
+          && isValidSettings(incoming(), uid)
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(uid)
+          && isValidSettings(incoming(), uid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'dateOverride', 'reminderDaysBefore', 'defaultExpenseCategory', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(uid);
+      }
+
+      match /profile/details {
+        allow get: if isVerifiedOwner(uid);
+        allow create: if isVerifiedOwner(uid)
+          && isValidProfile(incoming(), uid)
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(uid)
+          && isValidProfile(incoming(), uid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'email', 'occupation', 'monthlyIncomeEstimatePaise', 'savingsGoalPaise', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(uid);
+      }
+
+      match /savedItems/{itemId} {
+        allow get: if isVerifiedOwner(uid) && isValidId(itemId);
+        allow list: if isVerifiedOwner(uid) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(uid)
+          && isValidId(itemId)
+          && isValidSavedItem(incoming(), uid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(uid)
+          && isValidId(itemId)
+          && isValidSavedItem(incoming(), uid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'details', 'date', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(uid) && isValidId(itemId);
+      }
+    }
+  }
+}

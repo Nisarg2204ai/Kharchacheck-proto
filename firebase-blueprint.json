@@ -1,0 +1,266 @@
+{
+  "entities": {
+    "Transaction": {
+      "title": "Transaction",
+      "description": "A single expense or income record stored with integer paise precision.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID owning this record.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "description": "Local calendar date YYYY-MM-DD.",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["expense", "income"]
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Food", "Travel", "Rent", "Shopping", "Bills", "Other", "Income"]
+        },
+        "amountPaise": {
+          "type": "integer",
+          "description": "Strictly positive integer amount in paise."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 280
+        },
+        "isRecurring": {
+          "type": "boolean"
+        },
+        "subscriptionId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "date", "type", "category", "amountPaise", "note", "isRecurring", "subscriptionId", "createdAt", "updatedAt"]
+    },
+    "RecurringPayment": {
+      "title": "RecurringPayment",
+      "description": "A tracked subscription or recurring bill.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "amountPaise": {
+          "type": "integer"
+        },
+        "cycle": {
+          "type": "string",
+          "enum": ["Monthly", "Yearly"]
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Food", "Travel", "Rent", "Shopping", "Bills", "Other"]
+        },
+        "nextRenewalDate": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "anchorDay": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Active", "Paused"]
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["Subscription", "Bill"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "amountPaise", "cycle", "category", "nextRenewalDate", "anchorDay", "status", "kind", "createdAt", "updatedAt"]
+    },
+    "BudgetMonth": {
+      "title": "BudgetMonth",
+      "description": "Monthly overall budget and non-carry-over category budgets keyed by YYYY-MM.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "monthKey": {
+          "type": "string",
+          "maxLength": 7,
+          "pattern": "^\\d{4}-\\d{2}$"
+        },
+        "overallBudgetPaise": {
+          "type": "integer"
+        },
+        "categoryBudgetsPaise": {
+          "type": "object"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "monthKey", "overallBudgetPaise", "categoryBudgetsPaise", "updatedAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Per-user testing date override and reminder/default category preferences.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateOverride": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "reminderDaysBefore": {
+          "type": "integer",
+          "description": "Days before renewal for notification bell and .ics reminders (0..30)."
+        },
+        "defaultExpenseCategory": {
+          "type": "string",
+          "enum": ["Food", "Travel", "Rent", "Shopping", "Bills", "Other"]
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "dateOverride", "reminderDaysBefore", "defaultExpenseCategory", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Informational user profile details. Income estimate never counts as a transaction or affects formulas.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 120,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "occupation": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "monthlyIncomeEstimatePaise": {
+          "type": "integer",
+          "description": "Informational non-negative integer estimate in paise (excluded from calculations)."
+        },
+        "savingsGoalPaise": {
+          "type": "integer",
+          "description": "Informational non-negative integer savings goal in paise."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "email", "occupation", "monthlyIncomeEstimatePaise", "savingsGoalPaise", "updatedAt"]
+    },
+    "SavedItem": {
+      "title": "SavedItem",
+      "description": "Personal non-sensitive reminder notes (e.g., warranty dates, policy renewals, money lent).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "title", "details", "date", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "User-owned expense and income ledger entries."
+    },
+    "/users/{uid}/recurring/{recId}": {
+      "schema": { "$ref": "#/entities/RecurringPayment" },
+      "description": "User-owned subscriptions and recurring bills."
+    },
+    "/users/{uid}/budgets/{monthKey}": {
+      "schema": { "$ref": "#/entities/BudgetMonth" },
+      "description": "User-owned monthly budget configurations keyed by YYYY-MM."
+    },
+    "/users/{uid}/settings/preferences": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "User-owned settings singleton holding optional dateOverride, reminderDaysBefore, and defaultExpenseCategory."
+    },
+    "/users/{uid}/profile/details": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User-owned informational profile singleton (excluded from all financial calculations)."
+    },
+    "/users/{uid}/savedItems/{itemId}": {
+      "schema": { "$ref": "#/entities/SavedItem" },
+      "description": "User-owned non-sensitive personal notes and reminder items."
+    }
+  }
+}

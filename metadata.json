@@ -1,0 +1,6 @@
+{
+  "name": "KharchaCheck",
+  "description": "Know your Kharcha. Control your Future. Personal finance, budget carry-over, Safe-to-Spend, and subscription tracker.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
